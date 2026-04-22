@@ -1,0 +1,318 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>REAL ONLINE BINGO</title>
+<script src="https://cdn.socket.io/4.7.2/socket.io.min.js"></script>
+<script src="/socket.io/socket.io.js"></script>
+<style>
+body{font-family:Arial;text-align:center;background:#0d1b2a;color:white}
+
+/* pages */
+.page{display:none;padding:10px}
+.active{display:block}
+
+/* lobby */
+.grid{display:grid;grid-template-columns:repeat(10,60px);gap:6px;justify-content:center}
+.cardBtn{padding:10px;background:#1b263b;border:none;color:white;cursor:pointer;border-radius:6px}
+.mine{background:green}
+
+/* game */
+.grid75{display:grid;grid-template-columns:repeat(15,40px);gap:4px;justify-content:center}
+.cell{border:1px solid white;padding:6px;text-align:center;border-radius:4px}
+.called{background:green}
+table{border-collapse:collapse;margin:auto}
+td,th{width:32px;height:32px;border:1px solid white;text-align:center}
+th{background:#415a77}
+.marked{background:gold;color:black;font-weight:bold}
+
+.infoBox{margin:10px 0;padding:8px;background:#1b263b;border-radius:8px;}
+button{background:#e0e1dd;color:#0d1b2a;padding:8px 16px;border:none;border-radius:4px;cursor:pointer;margin:4px}
+button:hover{background:#778da0}
+</style>
+</head>
+<body>
+
+<!-- ================= LOBBY PAGE ================= -->
+<div id="lobby" class="page active">
+<h1>SELECT YOUR BINGO CARD</h1>
+<h2 id="timer">Waiting for players...</h2>
+<div id="grid" class="grid"></div>
+<h3>Numbers Called:</h3>
+<div id="lobbyNumbers"></div>
+</div>
+
+<!-- ================= GAME PAGE ================= -->
+<div id="game" class="page">
+<h1>BINGO GAME</h1>
+
+<div class="infoBox">
+<b>Bet Amount:</b> <span id="betAmount">0</span> 💰 |
+<b>Players Joined:</b> <span id="numPlayers">0</span> |
+<b>Winning Amount:</b> <span id="winningAmount">0</span> 💰 |
+<b>Your Balance:</b> <span id="balance">100</span> 💰
+</div>
+
+<h2 id="calledNumber">--</h2>
+<div id="masterBoard" class="grid75"></div>
+
+<h2>Your Card</h2>
+<div id="myCard"></div>
+
+<!-- BINGO claim button -->
+<button id="bingoBtn">BINGO!</button>
+
+<h1 id="winnerText"></h1>
+</div>
+
+<script>
+const socket = io("http://localhost:13926"); // Replace with your backend URL
+
+let playerId = Math.floor(Math.random()*1000000);
+let username = "Player" + playerId;
+let selectedCard = null;
+let balance = 100;
+let myCardArray = [];
+let countdownInterval = null;
+let currentGameActive = false;
+
+// ================= CREATE 100 CARD BUTTONS =================
+const grid = document.getElementById("grid");
+for(let i = 1; i <= 100; i++){
+  let btn = document.createElement("button");
+  btn.innerText = i;
+  btn.className = "cardBtn";
+  btn.onclick = (e) => {
+    selectedCard = i;
+    document.querySelectorAll(".cardBtn").forEach(b => b.classList.remove("mine"));
+    e.target.classList.add("mine");
+    // Send join event with selected card number
+    socket.emit("join", { id: playerId, username, card: selectedCard });
+  }
+  grid.appendChild(btn);
+}
+div.onclick = () => {
+
+    const number = cardData[r][c];
+
+    socket.emit("mark", {
+        row: r,
+        col: c,
+        number
+    });
+};
+// ================= SOCKET.IO EVENTS =================
+
+// Connection error handling
+socket.on("connect_error", () => {
+  alert("Cannot connect to server. Please check if the backend is running.");
+});
+
+socket.on("disconnect", () => {
+  alert("Disconnected from server. Attempting to reconnect...");
+});
+
+// Update player count in lobby/game
+socket.on("playersUpdate", n => {
+  document.getElementById("numPlayers").innerText = n;
+});
+
+// Countdown timer (clean previous)
+socket.on("countdown", t => {
+  if (countdownInterval) clearInterval(countdownInterval);
+  let timer = t;
+  const timerEl = document.getElementById("timer");
+  countdownInterval = setInterval(() => {
+    timerEl.innerText = "Game starts in " + timer + " sec";
+    timer--;
+    if (timer < 0) {
+      clearInterval(countdownInterval);
+      countdownInterval = null;
+      timerEl.innerText = "Starting game...";
+    }
+  }, 1000);
+});
+
+// Game start: switch page and initialize
+socket.on("gameStart", data => {
+  // Clear previous game state
+  if (countdownInterval) {
+    clearInterval(countdownInterval);
+    countdownInterval = null;
+  }
+  document.getElementById("lobby").classList.remove("active");
+  document.getElementById("game").classList.add("active");
+  currentGameActive = true;
+
+  // Update info
+  document.getElementById("betAmount").innerText = data.betAmount;
+  document.getElementById("winningAmount").innerText = data.winningAmount;
+  document.getElementById("numPlayers").innerText = data.totalPlayers;
+  // Deduct bet from balance (server should also deduct, we reflect it)
+  balance -= data.betAmount;
+  document.getElementById("balance").innerText = balance;
+
+  // Clear lobby numbers for new game
+  document.getElementById("lobbyNumbers").innerHTML = "";
+
+document.getElementById("bingoBtn").onclick = () => {
+    socket.emit("bingo");
+};
+
+  // Create master board
+  createMasterBoard();
+
+  // Use card from server if provided, otherwise generate fallback
+  if (data.card && Array.isArray(data.card) && data.card.length === 25) {
+    myCardArray = data.card;
+  } else {
+    console.warn("Server did not send a card, generating locally (insecure).");
+    myCardArray = generateCard(playerId);
+  }
+  createMyCard(myCardArray);
+});
+
+// Number called: update UI
+socket.on("numberCalled", n => {
+  document.getElementById("calledNumber").innerText = n;
+
+  // Append to lobby numbers (keep readable, maybe limit to last 20)
+  let lobbyDiv = document.getElementById("lobbyNumbers");
+  let currentText = lobbyDiv.innerText;
+  let numbers = currentText ? currentText.split(', ').filter(x => x) : [];
+  numbers.push(n);
+  if (numbers.length > 20) numbers.shift(); // keep last 20
+  lobbyDiv.innerText = numbers.join(', ');
+
+  // Mark on master board
+  let masterCell = document.getElementById("m" + n);
+  if (masterCell) masterCell.classList.add("called");
+
+  // Auto-mark on player card
+  autoMarkMyCard(n);
+});
+
+// Winner announced
+socket.on("winner", data => {
+  alert(data.id === playerId ? "🏆 You Win! Prize: " + data.prize : "🎉 " + data.username + " Won! Prize: " + data.prize);
+  if (data.id === playerId) {
+    balance += data.prize;
+    document.getElementById("balance").innerText = balance;
+  }
+  currentGameActive = false; // game over
+});
+
+// Insufficient balance
+socket.on("insufficientBalance", () => {
+  alert("Not enough balance! Please top up.");
+});
+
+// Reset (return to lobby)
+socket.on("reset", () => {
+  location.reload(); // simple full reset
+});
+
+// ================= BINGO CARD FUNCTIONS =================
+
+// Fallback card generator (same as original)
+function generateCard(seed) {
+  function rand() { seed = Math.sin(seed) * 10000; return seed - Math.floor(seed); }
+  function column(min, max) {
+    let col = [];
+    while (col.length < 5) {
+      let n = Math.floor(rand() * (max - min + 1)) + min;
+      if (!col.includes(n)) col.push(n);
+    }
+    return col;
+  }
+  let B = column(1, 15), I = column(16, 30), N = column(31, 45), G = column(46, 60), O = column(61, 75);
+  let card = [];
+  for (let i = 0; i < 5; i++) card.push(B[i], I[i], N[i], G[i], O[i]);
+  card[12] = "FREE";
+  return card;
+}
+
+// Display player card (given array)
+function createMyCard(card) {
+  let html = "<table><tr><th>B</th><th>I</th><th>N</th><th>G</th><th>O</th></tr>";
+  for (let r = 0; r < 5; r++) {
+    html += "<tr>";
+    for (let c = 0; c < 5; c++) {
+      let i = r * 5 + c;
+      let v = card[i];
+      if (v === "FREE") {
+        html += `<td class="marked" id="c${i}">FREE</td>`;
+      } else {
+        html += `<td id="c${i}">${v}</td>`;
+      }
+    }
+    html += "</tr>";
+  }
+  html += "</table>";
+  document.getElementById("myCard").innerHTML = html;
+}
+
+// Mark called number on player card
+function autoMarkMyCard(n) {
+  for (let i = 0; i < myCardArray.length; i++) {
+    if (myCardArray[i] === n) {
+      let cell = document.getElementById("c" + i);
+      if (cell) cell.classList.add("marked");
+    }
+  }
+}
+function renderCard() {
+
+    const card = document.getElementById("card");
+    card.innerHTML = "";
+
+    for (let r = 0; r < 5; r++) {
+        for (let c = 0; c < 5; c++) {
+
+            const div = document.createElement("div");
+
+            div.className = "cell";
+            div.id = `cell-${r}-${c}`;
+            div.innerText = cardData[r][c];
+
+            div.onclick = () => {
+
+                const number = cardData[r][c];
+
+                socket.emit("mark", {
+                    row: r,
+                    col: c,
+                    number
+                });
+            };
+
+            card.appendChild(div);
+        }
+    }
+}
+// ================= MASTER BOARD =================
+function createMasterBoard() {
+  let master = document.getElementById("masterBoard");
+  master.innerHTML = "";
+  for (let i = 1; i <= 75; i++) {
+    let d = document.createElement("div");
+    d.id = "m" + i;
+    d.className = "cell";
+    d.innerText = i;
+    master.appendChild(d);
+  }
+}
+
+// ================= BINGO CLAIM BUTTON =================
+document.getElementById("bingoBtn").addEventListener("click", () => {
+  if (!currentGameActive) {
+    alert("No active game.");
+    return;
+  }
+  socket.emit("claimBingo", { id: playerId });
+});
+
+</script>
+</body>
+</html>
